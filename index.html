@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>แจ้ง Register AP</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b6bcb">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--tx:#1b2430;--mut:#667085;--bd:#d5dbe3;--pr:#0b6bcb;--prt:#fff;--ok:#12805c;--er:#c0392b}
 @media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b222b;--tx:#e8edf3;--mut:#93a0b0;--bd:#2f3a47;--pr:#4d9bf0;--prt:#0a1522;--ok:#4cc79a;--er:#ff7b6b}}
@@ -28,7 +32,11 @@ button.d{color:var(--er)}
 .chip .x{color:var(--mut);padding:6px 10px 6px 2px}
 pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:12px;margin:0;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace}
 #ov{position:fixed;inset:0;background:#000;display:none;flex-direction:column;z-index:9}
-#ov video{flex:1;min-height:0;width:100%;object-fit:cover}
+.vw{flex:1;min-height:0;position:relative;overflow:hidden}
+#ov video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.gb{position:absolute;left:8%;right:8%;top:50%;height:34%;transform:translateY(-50%);border:2px solid rgba(255,255,255,.85);border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.4);pointer-events:none}
+.gl{position:absolute;left:8%;right:8%;top:50%;height:2px;margin-top:-1px;background:#ff3b30;box-shadow:0 0 8px #ff3b30;pointer-events:none;animation:gp 1.4s ease-in-out infinite}
+@keyframes gp{50%{opacity:.45}}
 #ov .bar{padding:14px;color:#fff;background:#000;text-align:center}
 #ov .bar button{margin-top:8px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;display:none;z-index:10;max-width:90%;text-align:center}
@@ -38,7 +46,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px s
 </head>
 <body>
 <main>
-<h1>แจ้ง Register AP</h1>
+<div class="hd"><h1>แจ้ง Register AP</h1><button class="p" id="install" style="display:none">ติดตั้งแอป</button></div>
 
 <div class="card">
   <label for="detail">รายละเอียด</label>
@@ -63,7 +71,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px s
 </div>
 </main>
 
-<div id="ov"><video id="v" playsinline muted></video><div class="bar"><div id="ovs">เล็งบาร์โค้ด S/N หรือ MAC</div><button id="stop">ปิดกล้อง</button></div></div>
+<div id="ov"><div class="vw"><video id="v" playsinline muted></video><div class="gb"></div><div class="gl"></div></div><div class="bar"><div id="ovs">เล็งบาร์โค้ด S/N หรือ MAC</div><button id="stop">ปิดกล้อง</button></div></div>
 <div id="toast"></div>
 <input type="file" id="file" accept="image/*" multiple hidden>
 
@@ -244,6 +252,16 @@ $('file').onchange=async e=>{
   render();
   toast(got?'อ่านบาร์โค้ดจากรูปได้ '+got+' ค่า':'อ่านบาร์โค้ดจากรูปไม่ได้ ลองถ่ายใกล้ ๆ ให้ชัด หรือพิมพ์เอง');
 };
+
+// ---- PWA install ----
+let dip=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('install').style.display='inline-block'});
+$('install').onclick=async()=>{
+  if(!dip)return;
+  dip.prompt();await dip.userChoice;dip=null;$('install').style.display='none';
+};
+window.addEventListener('appinstalled',()=>{$('install').style.display='none';toast('ติดตั้งแอปแล้ว')});
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 
 render();
 </script>
