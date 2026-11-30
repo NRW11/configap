@@ -34,8 +34,8 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px s
 #ov{position:fixed;inset:0;background:#000;display:none;flex-direction:column;z-index:9}
 .vw{flex:1;min-height:0;position:relative;overflow:hidden}
 #ov video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.gb{position:absolute;left:8%;right:8%;top:50%;height:34%;transform:translateY(-50%);border:2px solid rgba(255,255,255,.85);border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.4);pointer-events:none}
-.gl{position:absolute;left:8%;right:8%;top:50%;height:2px;margin-top:-1px;background:#ff3b30;box-shadow:0 0 8px #ff3b30;pointer-events:none;animation:gp 1.4s ease-in-out infinite}
+.gb{z-index:1;position:absolute;left:8%;right:8%;top:50%;height:34%;transform:translateY(-50%);border:2px solid rgba(255,255,255,.85);border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.4);pointer-events:none}
+.gl{position:absolute;left:8%;right:8%;top:50%;height:3px;margin-top:-1px;background:#ff2d20;box-shadow:0 0 10px #ff2d20;z-index:2;pointer-events:none;animation:gp 1.4s ease-in-out infinite}
 @keyframes gp{50%{opacity:.45}}
 #ov .bar{padding:14px;color:#fff;background:#000;text-align:center}
 #ov .bar button{margin-top:8px}
@@ -69,6 +69,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px s
   <div style="margin-top:8px"><pre id="out"></pre></div>
   <div class="row"><button class="p" id="copy">คัดลอกข้อความ</button><button class="d" id="reset">ล้างทั้งหมด</button></div>
 </div>
+<div class="st" style="text-align:center;margin-top:8px">เวอร์ชัน 3</div>
 </main>
 
 <div id="ov"><div class="vw"><video id="v" playsinline muted></video><div class="gb"></div><div class="gl"></div></div><div class="bar"><div id="ovs">เล็งบาร์โค้ด S/N หรือ MAC</div><button id="stop">ปิดกล้อง</button></div></div>
