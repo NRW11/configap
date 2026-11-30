@@ -37,6 +37,9 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px s
 .gb{z-index:1;position:absolute;left:8%;right:8%;top:50%;height:34%;transform:translateY(-50%);border:2px solid rgba(255,255,255,.85);border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.4);pointer-events:none}
 .gl{position:absolute;left:8%;right:8%;top:50%;height:3px;margin-top:-1px;background:#ff2d20;box-shadow:0 0 10px #ff2d20;z-index:2;pointer-events:none;animation:gp 1.4s ease-in-out infinite}
 @keyframes gp{50%{opacity:.45}}
+.fr{position:absolute;width:72px;height:72px;margin:-36px 0 0 -36px;border:2px solid #ffd60a;border-radius:50%;pointer-events:none;opacity:0;z-index:3}
+.fr.on{opacity:1;animation:fz .45s ease-out}
+@keyframes fz{from{transform:scale(1.7)}to{transform:scale(1)}}
 #ov .bar{padding:14px;color:#fff;background:#000;text-align:center}
 #ov .bar button{margin-top:8px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;display:none;z-index:10;max-width:90%;text-align:center}
@@ -69,10 +72,10 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px s
   <div style="margin-top:8px"><pre id="out"></pre></div>
   <div class="row"><button class="p" id="copy">คัดลอกข้อความ</button><button class="d" id="reset">ล้างทั้งหมด</button></div>
 </div>
-<div class="st" style="text-align:center;margin-top:8px">เวอร์ชัน 3</div>
+<div class="st" style="text-align:center;margin-top:8px">เวอร์ชัน 4</div>
 </main>
 
-<div id="ov"><div class="vw"><video id="v" playsinline muted></video><div class="gb"></div><div class="gl"></div></div><div class="bar"><div id="ovs">เล็งบาร์โค้ด S/N หรือ MAC</div><button id="stop">ปิดกล้อง</button></div></div>
+<div id="ov"><div class="vw"><video id="v" playsinline muted></video><div class="gb"></div><div class="gl"></div><div class="fr" id="fr"></div></div><div class="bar"><div id="ovs">เล็งบาร์โค้ด S/N หรือ MAC · แตะจอเพื่อโฟกัส</div><button id="stop">ปิดกล้อง</button></div></div>
 <div id="toast"></div>
 <input type="file" id="file" accept="image/*" multiple hidden>
 
@@ -194,12 +197,13 @@ const hasBD='BarcodeDetector' in window;
 async function startCam(i){
   cam.idx=i;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('เบราว์เซอร์นี้เปิดกล้องไม่ได้ ใช้ "เลือกรูปป้าย" แทน');return}
-  $('ov').style.display='flex';$('ovs').textContent='เล็งบาร์โค้ด S/N หรือ MAC';cam.on=true;
+  $('ov').style.display='flex';$('ovs').textContent='เล็งบาร์โค้ด S/N หรือ MAC · แตะจอเพื่อโฟกัส';cam.on=true;
   const v=$('v');
   try{
     if(hasBD){
       cam.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
       v.srcObject=cam.stream;await v.play();
+      try{const tr=cam.stream.getVideoTracks()[0];const cp=tr.getCapabilities?tr.getCapabilities():{};if((cp.focusMode||[]).includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
       const det=new BarcodeDetector({formats:['code_128','code_39','code_93','codabar','ean_13','qr_code','data_matrix']});
       const loop=async()=>{
         if(!cam.on)return;
@@ -231,6 +235,39 @@ function stopCam(){
   $('v').srcObject=null;$('ov').style.display='none';
 }
 $('stop').onclick=stopCam;
+
+// ---- tap to focus ----
+async function focusAt(ev){
+  const box=ev.currentTarget.getBoundingClientRect();
+  const px=ev.clientX-box.left,py=ev.clientY-box.top;
+  const fr=$('fr');fr.style.left=px+'px';fr.style.top=py+'px';
+  fr.classList.remove('on');void fr.offsetWidth;fr.classList.add('on');
+  clearTimeout(focusAt.h);focusAt.h=setTimeout(()=>fr.classList.remove('on'),1200);
+  const v=$('v'),tr=v.srcObject&&v.srcObject.getVideoTracks&&v.srcObject.getVideoTracks()[0];
+  if(!tr)return;
+  let caps={};try{caps=tr.getCapabilities?tr.getCapabilities():{}}catch(e){}
+  const modes=caps.focusMode||[];
+  if(!modes.length){toast('เครื่องนี้สั่งโฟกัสจากหน้าเว็บไม่ได้ ใช้โฟกัสอัตโนมัติแทน');return}
+  // map tap to video coordinates (object-fit: cover)
+  let x=0.5,y=0.5;
+  if(v.videoWidth){
+    const sc=Math.max(box.width/v.videoWidth,box.height/v.videoHeight);
+    const dw=v.videoWidth*sc,dh=v.videoHeight*sc;
+    x=Math.min(1,Math.max(0,(px+(dw-box.width)/2)/dw));
+    y=Math.min(1,Math.max(0,(py+(dh-box.height)/2)/dh));
+  }
+  const mode=modes.includes('single-shot')?'single-shot':(modes.includes('manual')?'manual':null);
+  try{
+    if(mode){
+      try{await tr.applyConstraints({advanced:[{focusMode:mode,pointsOfInterest:[{x,y}]}]})}
+      catch(e){await tr.applyConstraints({advanced:[{focusMode:mode}]})}
+    }
+    if(modes.includes('continuous')){
+      setTimeout(()=>{if(cam.on)tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{})},mode?1500:100);
+    }
+  }catch(e){toast('สั่งโฟกัสไม่สำเร็จ')}
+}
+document.querySelector('.vw').addEventListener('click',focusAt);
 
 // ---- decode from photo ----
 $('file').onchange=async e=>{
