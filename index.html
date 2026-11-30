@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>แจ้ง Register AP</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#1b2430;--mut:#667085;--bd:#d5dbe3;--pr:#0b6bcb;--prt:#fff;--ok:#12805c;--er:#c0392b}
+@media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b222b;--tx:#e8edf3;--mut:#93a0b0;--bd:#2f3a47;--pr:#4d9bf0;--prt:#0a1522;--ok:#4cc79a;--er:#ff7b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,"Noto Sans Thai",sans-serif;padding:max(12px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto}
+h1{font-size:20px;margin:8px 0 12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,textarea,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+textarea{min-height:72px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button{padding:10px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;cursor:pointer}
+button.p{background:var(--pr);color:var(--prt);border-color:var(--pr);font-weight:600}
+button.d{color:var(--er)}
+.hd{display:flex;justify-content:space-between;align-items:center}
+.hd b{font-size:16px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{display:inline-flex;align-items:center;border:1px solid var(--bd);border-radius:16px;background:var(--bg);overflow:hidden;max-width:100%}
+.chip button{border:0;background:none;padding:6px 10px;font-size:14px;border-radius:0}
+.chip .t{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip .x{color:var(--mut);padding:6px 10px 6px 2px}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:12px;margin:0;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace}
+#ov{position:fixed;inset:0;background:#000;display:none;flex-direction:column;z-index:9}
+#ov video{flex:1;min-height:0;width:100%;object-fit:cover}
+#ov .bar{padding:14px;color:#fff;background:#000;text-align:center}
+#ov .bar button{margin-top:8px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;display:none;z-index:10;max-width:90%;text-align:center}
+.st{font-size:13px;margin-top:6px;color:var(--mut)}
+.ok{color:var(--ok)}
+</style>
+</head>
+<body>
+<main>
+<h1>แจ้ง Register AP</h1>
+
+<div class="card">
+  <label for="detail">รายละเอียด</label>
+  <textarea id="detail" placeholder="เช่น สาขา / รหัสร้าน / งาน"></textarea>
+  <div id="hist" class="chips"></div>
+  <label for="macfmt">รูปแบบ MAC</label>
+  <select id="macfmt">
+    <option value="raw">ตามป้าย: 084FF9FA1790</option>
+    <option value="colon">08:4F:F9:FA:17:90</option>
+    <option value="dash">08-4F-F9-FA-17-90</option>
+    <option value="dot">084f.f9fa.1790 (Cisco)</option>
+  </select>
+</div>
+
+<div id="list"></div>
+<div class="row" style="margin:0 0 12px"><button class="p" id="add">+ เพิ่ม AP อีกตัว</button></div>
+
+<div class="card">
+  <div class="hd"><b>ข้อความที่ได้</b></div>
+  <div style="margin-top:8px"><pre id="out"></pre></div>
+  <div class="row"><button class="p" id="copy">คัดลอกข้อความ</button><button class="d" id="reset">ล้างทั้งหมด</button></div>
+</div>
+</main>
+
+<div id="ov"><video id="v" playsinline muted></video><div class="bar"><div id="ovs">เล็งบาร์โค้ด S/N หรือ MAC</div><button id="stop">ปิดกล้อง</button></div></div>
+<div id="toast"></div>
+<input type="file" id="file" accept="image/*" multiple hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const MODELS=['1041','1602','1702','1832','9105','9115'];
+const S={aps:[{model:'',sn:'',mac:''}]};
+const store={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+S.aps[0].model=store.get('ap_model')||'1832';
+$('macfmt').value=store.get('ap_macfmt')||'raw';
+$('detail').value=store.get('ap_detail');
+
+function fmtMac(m){
+  m=(m||'').replace(/[^0-9A-Fa-f]/g,'').toUpperCase();
+  if(m.length!==12)return m;
+  const f=$('macfmt').value;
+  if(f==='colon')return m.match(/../g).join(':');
+  if(f==='dash')return m.match(/../g).join('-');
+  if(f==='dot')return m.toLowerCase().match(/..../g).join('.');
+  return m;
+}
+function build(){
+  const d=$('detail').value.trim();
+  let t='รายละเอียด '+d+'\n';
+  S.aps.forEach((a,i)=>{
+    t+='แจ้ง Register AP ตัวที่ '+(i+1)+' รุ่น '+a.model.trim()+'\nS/N : '+a.sn.trim()+'\nMAC : '+fmtMac(a.mac)+'\n';
+  });
+  return t.trim();
+}
+function upd(){$('out').textContent=build()}
+
+function render(){
+  const L=$('list');L.innerHTML='';
+  S.aps.forEach((a,i)=>{
+    const c=document.createElement('div');c.className='card';
+    const custom=!!(a._c||(a.model&&!MODELS.includes(a.model)));
+    c.innerHTML=`<div class="hd"><b>AP ตัวที่ ${i+1}</b>${S.aps.length>1?'<button class="d" data-rm>ลบ</button>':''}</div>
+    <label>รุ่น</label><select data-model><option value="">เลือกรุ่น</option>${MODELS.map(m=>`<option value="${m}"${a.model===m&&!a._c?' selected':''}>${m}</option>`).join('')}<option value="__c"${custom?' selected':''}>อื่น ๆ (พิมพ์เอง)</option></select>
+    <input data-f="model" placeholder="พิมพ์รุ่นเอง" style="margin-top:6px;display:${custom?'block':'none'}" value="${esc(a.model)}">
+    <label>S/N</label><input data-f="sn" value="${esc(a.sn)}" autocapitalize="characters">
+    <label>MAC</label><input data-f="mac" value="${esc(a.mac)}" autocapitalize="characters">
+    <div class="row"><button class="p" data-scan>สแกนด้วยกล้อง</button><button data-img>เลือกรูปป้าย</button></div>
+    <div class="st ${a.sn&&a.mac?'ok':''}">${a.sn&&a.mac?'ได้ S/N และ MAC ครบแล้ว':'S/N: '+(a.sn?'✓':'ยังไม่มี')+' · MAC: '+(a.mac?'✓':'ยังไม่มี')}</div>`;
+    c.querySelectorAll('input').forEach(inp=>inp.oninput=()=>{
+      a[inp.dataset.f]=inp.value;
+      if(inp.dataset.f==='model'&&i===0)store.set('ap_model',inp.value);
+      upd();
+    });
+    const sel=c.querySelector('[data-model]');
+    sel.onchange=()=>{
+      if(sel.value==='__c'){a._c=true;a.model='';}
+      else{a._c=false;a.model=sel.value;}
+      if(i===0)store.set('ap_model',a.model);
+      render();
+    };
+    c.querySelector('[data-scan]').onclick=()=>startCam(i);
+    c.querySelector('[data-img]').onclick=()=>{S.imgIdx=i;$('file').click()};
+    const rm=c.querySelector('[data-rm]');if(rm)rm.onclick=()=>{S.aps.splice(i,1);render();upd()};
+    L.appendChild(c);
+  });
+  upd();
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
+
+$('add').onclick=()=>{S.aps.push({model:S.aps[S.aps.length-1].model,sn:'',mac:''});render();window.scrollTo(0,document.body.scrollHeight*0.3)};
+$('detail').oninput=()=>{store.set('ap_detail',$('detail').value);upd()};
+let H=[];try{H=JSON.parse(store.get('ap_hist')||'[]')}catch(e){}
+function saveHist(){
+  const d=$('detail').value.trim();if(!d)return;
+  H=[d,...H.filter(x=>x!==d)].slice(0,20);
+  store.set('ap_hist',JSON.stringify(H));renderHist();
+}
+function renderHist(){
+  const h=$('hist');h.innerHTML='';
+  H.forEach((d,i)=>{
+    const c=document.createElement('span');c.className='chip';
+    const b=document.createElement('button');b.className='t';b.textContent=d.replace(/\s+/g,' ');b.title=d;
+    b.onclick=()=>{$('detail').value=d;store.set('ap_detail',d);upd()};
+    const x=document.createElement('button');x.className='x';x.textContent='×';x.setAttribute('aria-label','ลบ');
+    x.onclick=()=>{H.splice(i,1);store.set('ap_hist',JSON.stringify(H));renderHist()};
+    c.append(b,x);h.appendChild(c);
+  });
+}
+$('detail').onblur=saveHist;
+renderHist();
+$('macfmt').onchange=()=>{store.set('ap_macfmt',$('macfmt').value);upd()};
+$('copy').onclick=async()=>{
+  saveHist();
+  const t=build();
+  try{await navigator.clipboard.writeText(t);toast('คัดลอกแล้ว')}
+  catch(e){const r=document.createRange();r.selectNodeContents($('out'));const s=getSelection();s.removeAllRanges();s.addRange(r);toast('เลือกข้อความแล้ว กดคัดลอกเอง')}
+};
+$('reset').onclick=()=>{
+  if(!confirm('ล้างรายละเอียดและ AP ทั้งหมด?'))return;
+  const m=S.aps[0].model;S.aps=[{model:m,sn:'',mac:''}];$('detail').value='';store.set('ap_detail','');render();
+};
+
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2200)}
+
+// classify barcode value -> sn / mac
+function classify(raw){
+  const v=String(raw).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(/^[0-9A-F]{12}$/.test(v))return{t:'mac',v};
+  if(/^[A-Z]{3}\d{4}[A-Z0-9]{4}$/.test(v))return{t:'sn',v};
+  if(/^[A-Z]{3}[A-Z0-9]{8}$/.test(v))return{t:'sn',v};
+  return null;
+}
+function apply(i,raw){
+  const c=classify(raw),a=S.aps[i];
+  if(!c){return false}
+  if(c.t==='sn')a.sn=c.v;else a.mac=c.v;
+  return c.t;
+}
+
+// ---- camera scan ----
+let cam={on:false,stream:null,reader:null,idx:0};
+const hasBD='BarcodeDetector' in window;
+async function startCam(i){
+  cam.idx=i;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('เบราว์เซอร์นี้เปิดกล้องไม่ได้ ใช้ "เลือกรูปป้าย" แทน');return}
+  $('ov').style.display='flex';$('ovs').textContent='เล็งบาร์โค้ด S/N หรือ MAC';cam.on=true;
+  const v=$('v');
+  try{
+    if(hasBD){
+      cam.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+      v.srcObject=cam.stream;await v.play();
+      const det=new BarcodeDetector({formats:['code_128','code_39','code_93','codabar','ean_13','qr_code','data_matrix']});
+      const loop=async()=>{
+        if(!cam.on)return;
+        try{const r=await det.detect(v);r.forEach(b=>onCode(b.rawValue))}catch(e){}
+        if(cam.on)setTimeout(loop,150);
+      };loop();
+    }else{
+      cam.reader=new ZXing.BrowserMultiFormatReader();
+      await cam.reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1920}}},v,(res)=>{if(res&&cam.on)onCode(res.getText())});
+    }
+  }catch(e){stopCam();toast('เปิดกล้องไม่ได้ ตรวจสอบสิทธิ์กล้อง หรือใช้ "เลือกรูปป้าย"')}
+}
+let lastSeen='';
+function onCode(raw){
+  if(!cam.on)return;
+  const r=apply(cam.idx,raw);
+  if(r){
+    if(navigator.vibrate)navigator.vibrate(80);
+    const a=S.aps[cam.idx];
+    $('ovs').textContent='อ่านได้ '+(r==='sn'?'S/N: ':'MAC: ')+(r==='sn'?a.sn:a.mac)+(a.sn&&a.mac?' · ครบแล้ว':' · สแกนอีกอันต่อ');
+    render();
+    if(a.sn&&a.mac)setTimeout(stopCam,700);
+  }else if(raw!==lastSeen){lastSeen=raw;$('ovs').textContent='อ่านได้ "'+raw+'" แต่ไม่ใช่ S/N หรือ MAC';}
+}
+function stopCam(){
+  cam.on=false;
+  if(cam.stream){cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null}
+  if(cam.reader){try{cam.reader.reset()}catch(e){}cam.reader=null}
+  $('v').srcObject=null;$('ov').style.display='none';
+}
+$('stop').onclick=stopCam;
+
+// ---- decode from photo ----
+$('file').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';
+  const i=S.imgIdx;let got=0;
+  for(const f of files){
+    try{
+      if(hasBD){
+        const bmp=await createImageBitmap(f);
+        const det=new BarcodeDetector();
+        (await det.detect(bmp)).forEach(b=>{if(apply(i,b.rawValue))got++});
+      }else{
+        const url=URL.createObjectURL(f);
+        const rd=new ZXing.BrowserMultiFormatReader();
+        try{const r=await rd.decodeFromImageUrl(url);if(apply(i,r.getText()))got++}catch(_){}
+        URL.revokeObjectURL(url);
+      }
+    }catch(_){}
+  }
+  render();
+  toast(got?'อ่านบาร์โค้ดจากรูปได้ '+got+' ค่า':'อ่านบาร์โค้ดจากรูปไม่ได้ ลองถ่ายใกล้ ๆ ให้ชัด หรือพิมพ์เอง');
+};
+
+render();
+</script>
+</body>
+</html>
